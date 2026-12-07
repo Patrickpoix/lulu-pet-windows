@@ -19,6 +19,27 @@ if (isTauri) {
     }
   };
 
+  // Bridge window.resizeTo / moveTo to Tauri native window so upstream petmode.js
+  // (shrinking to pet size, expanding for visits/panels, bottom-right placement) works seamlessly.
+  let targetW = window.innerWidth;
+  let targetH = window.innerHeight;
+  window.resizeTo = (w, h) => {
+    targetW = Math.round(w);
+    targetH = Math.round(h);
+    invoke("set_window_bounds", { width: targetW, height: targetH });
+  };
+  window.moveTo = (x, y) => {
+    invoke("set_window_bounds", { x: Math.round(x), y: Math.round(y) });
+  };
+
+  // In Tauri desktop mode, keep the panel inline inside the transparent window (like Mac popover)
+  // instead of spawning a separate browser popup window with OS titlebar chrome.
+  const origOpen = window.open?.bind(window);
+  window.open = (url, target, features) => {
+    if (target === "lulu-panel") return null;
+    return origOpen ? origOpen(url, target, features) : null;
+  };
+
   // Inject lightweight floating control bar (drag handle, pin, hide to tray, quit)
   let pinned = false;
   function mountShellBar() {
@@ -115,7 +136,9 @@ if (isTauri) {
   function syncInteractiveRects() {
     const setupEl = document.getElementById("setup-view");
     const setupOpen = Boolean(setupEl && !setupEl.hidden);
+    const panelOpen = document.body.classList.contains("panel-inline") || Boolean(document.querySelector(".sheet, .modal, .menu"));
     document.documentElement.classList.toggle("tauri-setup-open", setupOpen);
+    document.documentElement.classList.toggle("tauri-panel-open", panelOpen);
 
     const rects = [];
     for (const el of document.querySelectorAll(RECT_SELECTORS)) {

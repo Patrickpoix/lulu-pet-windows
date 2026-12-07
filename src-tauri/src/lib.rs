@@ -51,6 +51,29 @@ fn start_drag(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_window_bounds(
+    window: WebviewWindow,
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Result<(), String> {
+    if let (Some(w), Some(h)) = (width, height) {
+        let cw = w.clamp(160.0, 1400.0);
+        let ch = h.clamp(160.0, 1200.0);
+        window
+            .set_size(tauri::LogicalSize::new(cw, ch))
+            .map_err(|e| e.to_string())?;
+    }
+    if let (Some(px), Some(py)) = (x, y) {
+        window
+            .set_position(tauri::LogicalPosition::new(px, py))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn set_always_on_top(
     window: WebviewWindow,
     state: tauri::State<Arc<ShellState>>,
@@ -140,6 +163,7 @@ pub fn run() {
             set_cursor_passthrough,
             update_interactive_rects,
             start_drag,
+            set_window_bounds,
             set_always_on_top,
             hide_to_tray,
             quit_app

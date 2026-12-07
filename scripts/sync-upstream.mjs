@@ -89,6 +89,18 @@ if (!setupJs.includes(defaultSyncUrl)) {
   fs.writeFileSync(setupPath, setupJs, "utf8");
 }
 
+const sheetsPath = path.join(targetWeb, "js", "ui", "sheets.js");
+if (fs.existsSync(sheetsPath)) {
+  let sheetsJs = fs.readFileSync(sheetsPath, "utf8");
+  if (!sheetsJs.includes("__TAURI_INTERNALS__")) {
+    sheetsJs = sheetsJs.replace(
+      'export const isStandalone = () => matchMedia("(display-mode: standalone)").matches',
+      'export const isStandalone = () => Boolean(globalThis.__TAURI_INTERNALS__ || globalThis.__TAURI__) || matchMedia("(display-mode: standalone)").matches'
+    );
+    fs.writeFileSync(sheetsPath, sheetsJs, "utf8");
+  }
+}
+
 console.log("[5/5] Updating web/version.json & Tauri icon ...");
 const ver = fs.existsSync(upstreamVersionFile)
   ? fs.readFileSync(upstreamVersionFile, "utf8").trim()
