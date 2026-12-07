@@ -19,9 +19,86 @@ if (isTauri) {
     }
   };
 
-  // Interactive element selector: anything matching captures mouse clicks;
-  // transparent background passes clicks through to underlying Windows apps.
-  const INTERACTIVE_SELECTOR = [
+  // Inject lightweight floating control bar (drag handle, pin, hide to tray, quit)
+  let pinned = false;
+  function mountShellBar() {
+    if (document.getElementById("tauri-shell-bar")) return;
+    const bar = document.createElement("div");
+    bar.id = "tauri-shell-bar";
+
+    const dragHandle = document.createElement("span");
+    dragHandle.className = "tauri-drag-handle";
+    dragHandle.title = "按住拖动位置";
+    dragHandle.textContent = "⋮⋮ 拖动";
+    dragHandle.addEventListener("pointerdown", (e) => {
+      if (e.button === 0) {
+        e.preventDefault();
+        invoke("start_drag");
+      }
+    });
+
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.title = "切换窗口置顶";
+    pinBtn.textContent = "📌";
+    pinBtn.addEventListener("click", async () => {
+      pinned = !pinned;
+      pinBtn.classList.toggle("active", pinned);
+      await invoke("set_always_on_top", { onTop: pinned });
+    });
+
+    const hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.title = "隐藏到系统托盘 (Ctrl+Alt+L)";
+    hideBtn.textContent = "—";
+    hideBtn.addEventListener("click", () => invoke("hide_to_tray"));
+
+    const quitBtn = document.createElement("button");
+    quitBtn.type = "button";
+    quitBtn.className = "close";
+    quitBtn.title = "退出噜噜桌宠";
+    quitBtn.textContent = "×";
+    quitBtn.addEventListener("click", () => invoke("quit_app"));
+
+    bar.append(dragHandle, pinBtn, hideBtn, quitBtn);
+    document.body.appendChild(bar);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountShellBar, { once: true });
+  } else {
+    mountShellBar();
+  }
+
+  // Allow dragging the window directly by holding left mouse button on non-input card areas
+  const NO_DRAG_SELECTOR = "input, textarea, select, button, a, label, [role='button'], [role='tab']";
+  let dragCandidate = null;
+  window.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(NO_DRAG_SELECTOR)) return;
+    // Allow direct drag on setup card background or with Alt anywhere
+    if (e.altKey || target.closest("#setup-view") || target.closest(".world-host")) {
+      dragCandidate = { x: e.clientX, y: e.clientY };
+    }
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragCandidate) return;
+    const dx = Math.abs(e.clientX - dragCandidate.x);
+    const dy = Math.abs(e.clientY - dragCandidate.y);
+    if (dx + dy >= 5) {
+      dragCandidate = null;
+      invoke("start_drag");
+    }
+  });
+  window.addEventListener("pointerup", () => {
+    dragCandidate = null;
+  });
+
+  // Report interactive bounding boxes to Rust for reliable system-level cursor passthrough
+  const RECT_SELECTORS = [
+    "#tauri-shell-bar",
     "#setup-view:not([hidden])",
     ".panel:not([hidden])",
     ".sheet",
@@ -29,60 +106,38 @@ if (isTauri) {
     ".menu",
     ".bubble",
     ".world-tools",
-    ".world-btn",
     ".toast",
-    "button",
-    "input",
-    "textarea",
-    "select",
-    "a",
-    "canvas",
-    "img",
-    "[role='dialog']",
-    "[role='menu']",
+    "#world-host canvas",
+    "#world-host img",
   ].join(",");
 
-  let lastIgnore = null;
-  let rafPending = false;
-  let lastPoint = null;
+  let lastRectJson = "";
+  function syncInteractiveRects() {
+    const setupEl = document.getElementById("setup-view");
+    const setupOpen = Boolean(setupEl && !setupEl.hidden);
+    document.documentElement.classList.toggle("tauri-setup-open", setupOpen);
 
-  function isPointInteractive(x, y) {
-    const setupView = document.getElementById("setup-view");
-    if (setupView && !setupView.hidden) return true;
-    const el = document.elementFromPoint(x, y);
-    if (!el || el === document.documentElement || el === document.body) return false;
-    if (el.id === "world-frame" || el.id === "world-host" || el.id === "main-view") return false;
-    return Boolean(el.closest(INTERACTIVE_SELECTOR));
-  }
-
-  function syncPassthrough() {
-    rafPending = false;
-    if (!lastPoint) return;
-    const ignore = !isPointInteractive(lastPoint.x, lastPoint.y);
-    if (ignore !== lastIgnore) {
-      lastIgnore = ignore;
-      invoke("set_cursor_passthrough", { ignore });
-    }
-  }
-
-  window.addEventListener(
-    "pointermove",
-    (e) => {
-      lastPoint = { x: e.clientX, y: e.clientY };
-      if (!rafPending) {
-        rafPending = true;
-        requestAnimationFrame(syncPassthrough);
+    const rects = [];
+    for (const el of document.querySelectorAll(RECT_SELECTORS)) {
+      const r = el.getBoundingClientRect();
+      if (r.width >= 2 && r.height >= 2) {
+        rects.push({
+          x: Math.round(r.left) - 4,
+          y: Math.round(r.top) - 4,
+          w: Math.round(r.width) + 8,
+          h: Math.round(r.height) + 8,
+        });
       }
-    },
-    { passive: true }
-  );
-
-  // Alt+Drag anywhere on the pet moves the transparent desktop window smoothly
-  window.addEventListener("pointerdown", (e) => {
-    if (e.button === 0 && e.altKey) {
-      invoke("start_drag");
     }
-  });
+    const json = JSON.stringify(rects);
+    if (json !== lastRectJson) {
+      lastRectJson = json;
+      invoke("update_interactive_rects", { rects });
+    }
+  }
+
+  setInterval(syncInteractiveRects, 250);
+  window.addEventListener("resize", syncInteractiveRects);
 
   // Listen to native tray / global-shortcut events
   const listen = window.__TAURI__?.event?.listen;

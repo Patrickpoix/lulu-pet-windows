@@ -35,9 +35,87 @@ html.tauri-pet .panel,
 html.tauri-pet .sheet,
 html.tauri-pet .modal,
 html.tauri-pet .menu {
-  background: rgba(255, 252, 248, 0.94);
+  background: rgba(255, 252, 248, 0.96);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-radius: 16px;
   box-shadow: 0 12px 32px rgba(24, 20, 16, 0.18);
+}
+
+html.tauri-pet #setup-view:not([hidden]) {
+  position: relative;
+  margin: 14px;
+  padding-top: 38px !important;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+}
+
+/* Floating native-shell control bar (drag, pin, minimize to tray, quit) */
+#tauri-shell-bar {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 250, 245, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0.92;
+  transition: opacity 0.18s ease;
+}
+
+html.tauri-pet:not(.tauri-setup-open) #tauri-shell-bar {
+  opacity: 0.18;
+}
+
+html.tauri-pet:not(.tauri-setup-open) #tauri-shell-bar:hover {
+  opacity: 0.98;
+}
+
+#tauri-shell-bar button,
+#tauri-shell-bar .tauri-drag-handle {
+  border: none;
+  background: transparent;
+  color: #4a3f35;
+  font-size: 13px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+#tauri-shell-bar .tauri-drag-handle {
+  cursor: grab;
+  width: auto;
+  padding: 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+#tauri-shell-bar .tauri-drag-handle:active {
+  cursor: grabbing;
+}
+
+#tauri-shell-bar button:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+#tauri-shell-bar button.active {
+  background: rgba(255, 145, 77, 0.22);
+  color: #c95610;
+}
+
+#tauri-shell-bar button.close:hover {
+  background: rgba(220, 53, 69, 0.15);
+  color: #c82333;
 }

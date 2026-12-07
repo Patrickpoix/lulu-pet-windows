@@ -1,7 +1,8 @@
 mod fullscreen;
 
+use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem};
@@ -10,10 +11,20 @@ use tauri::{Emitter, Manager, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+#[derive(Clone, Deserialize)]
+struct ClientRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
 struct ShellState {
     user_hidden: AtomicBool,
     fullscreen_hidden: AtomicBool,
     always_on_top: AtomicBool,
+    last_passthrough: AtomicBool,
+    interactive_rects: Mutex<Vec<ClientRect>>,
 }
 
 #[tauri::command]
@@ -24,15 +35,74 @@ fn set_cursor_passthrough(window: WebviewWindow, ignore: bool) -> Result<(), Str
 }
 
 #[tauri::command]
+fn update_interactive_rects(
+    state: tauri::State<Arc<ShellState>>,
+    rects: Vec<ClientRect>,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.interactive_rects.lock() {
+        *guard = rects;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn start_drag(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn set_always_on_top(window: WebviewWindow, on_top: bool) -> Result<(), String> {
+fn set_always_on_top(
+    window: WebviewWindow,
+    state: tauri::State<Arc<ShellState>>,
+    on_top: bool,
+) -> Result<(), String> {
+    state.always_on_top.store(on_top, Ordering::Relaxed);
     window
         .set_always_on_top(on_top)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn hide_to_tray(window: WebviewWindow, state: tauri::State<Arc<ShellState>>) -> Result<(), String> {
+    state.user_hidden.store(true, Ordering::Relaxed);
+    window.hide().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[cfg(windows)]
+fn cursor_hits_interactive(window: &WebviewWindow, rects: &[ClientRect]) -> bool {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    if rects.is_empty() {
+        return true;
+    }
+    let mut pt = POINT { x: 0, y: 0 };
+    unsafe {
+        if GetCursorPos(&mut pt) == 0 {
+            return true;
+        }
+    }
+    let Ok(pos) = window.inner_position() else {
+        return true;
+    };
+    let Ok(scale) = window.scale_factor() else {
+        return true;
+    };
+    let lx = (pt.x - pos.x) as f64 / scale;
+    let ly = (pt.y - pos.y) as f64 / scale;
+    rects
+        .iter()
+        .any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h)
+}
+
+#[cfg(not(windows))]
+fn cursor_hits_interactive(_window: &WebviewWindow, _rects: &[ClientRect]) -> bool {
+    true
 }
 
 fn toggle_visibility(window: &WebviewWindow, state: &ShellState) {
@@ -53,11 +123,14 @@ pub fn run() {
     let shell_state = Arc::new(ShellState {
         user_hidden: AtomicBool::new(false),
         fullscreen_hidden: AtomicBool::new(false),
-        always_on_top: AtomicBool::new(true),
+        always_on_top: AtomicBool::new(false),
+        last_passthrough: AtomicBool::new(false),
+        interactive_rects: Mutex::new(Vec::new()),
     });
     let state_for_setup = shell_state.clone();
 
     tauri::Builder::default()
+        .manage(shell_state.clone())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -65,13 +138,28 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             set_cursor_passthrough,
+            update_interactive_rects,
             start_drag,
-            set_always_on_top
+            set_always_on_top,
+            hide_to_tray,
+            quit_app
         ])
         .setup(move |app| {
             let main_win = app
                 .get_webview_window("main")
                 .expect("main window must exist");
+
+            // Place initial window near bottom-right of primary monitor work area
+            if let Ok(Some(monitor)) = main_win.primary_monitor() {
+                let scale = monitor.scale_factor();
+                let size = monitor.size();
+                let win_w = (440.0 * scale) as i32;
+                let win_h = (460.0 * scale) as i32;
+                let margin = (28.0 * scale) as i32;
+                let x = (size.width as i32 - win_w - margin).max(0);
+                let y = (size.height as i32 - win_h - (64.0 * scale) as i32).max(0);
+                let _ = main_win.set_position(tauri::PhysicalPosition::new(x, y));
+            }
 
             // System tray menu
             let item_toggle = MenuItem::with_id(app, "toggle", "显示 / 隐藏 (Ctrl+Alt+L)", true, None::<&str>)?;
@@ -165,6 +253,33 @@ pub fn run() {
                         let _ = w.set_focus();
                         let _ = w.emit("lulu:open-compose", ());
                     }
+                }
+            });
+
+            // System-level cursor hit-testing loop (50ms) so transparent areas pass clicks through
+            // AND moving cursor back onto the pet restores clickability reliably.
+            let handle_hit = app.handle().clone();
+            let state_hit = state_for_setup.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(50));
+                if state_hit.user_hidden.load(Ordering::Relaxed)
+                    || state_hit.fullscreen_hidden.load(Ordering::Relaxed)
+                {
+                    continue;
+                }
+                let Some(w) = handle_hit.get_webview_window("main") else {
+                    continue;
+                };
+                let rects = state_hit
+                    .interactive_rects
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                let should_ignore = !cursor_hits_interactive(&w, &rects);
+                let prev = state_hit.last_passthrough.load(Ordering::Relaxed);
+                if should_ignore != prev {
+                    state_hit.last_passthrough.store(should_ignore, Ordering::Relaxed);
+                    let _ = w.set_ignore_cursor_events(should_ignore);
                 }
             });
 
