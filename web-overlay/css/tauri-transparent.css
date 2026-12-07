@@ -1,0 +1,43 @@
+/* True transparent desktop mode when running inside the Tauri 2 Windows shell */
+html.tauri-pet,
+html.tauri-pet body {
+  background: transparent !important;
+  background-image: none !important;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Hide browser-only chrome and PWA install prompts in native desktop mode */
+html.tauri-pet #titlebar,
+html.tauri-pet #desk,
+html.tauri-pet #desk-install,
+html.tauri-pet #popup-btn,
+html.tauri-pet #pin-btn {
+  display: none !important;
+}
+
+html.tauri-pet #main-view {
+  background: transparent !important;
+}
+
+html.tauri-pet #world-frame,
+html.tauri-pet #world-host {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+/* Keep setup / panel / sheets crisp and readable with subtle macOS-inspired frosted card */
+html.tauri-pet #setup-view:not([hidden]),
+html.tauri-pet .panel,
+html.tauri-pet .sheet,
+html.tauri-pet .modal,
+html.tauri-pet .menu {
+  background: rgba(255, 252, 248, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(24, 20, 16, 0.18);
+}

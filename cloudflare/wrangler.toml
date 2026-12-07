@@ -1,0 +1,17 @@
+name = "lulu-pet-sync"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+routes = [
+  { pattern = "lulu.27181018.xyz", custom_domain = true }
+]
+
+[durable_objects]
+bindings = [
+  { name = "PAIR_ROOM", class_name = "PairRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PairRoom"]

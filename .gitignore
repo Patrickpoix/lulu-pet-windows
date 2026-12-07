@@ -1,0 +1,13 @@
+# Upstream clone, generated web mirror & build outputs
+upstream/
+web/
+src-tauri/icons/icon.png
+node_modules/
+cloudflare/node_modules/
+cloudflare/.wrangler/
+src-tauri/target/
+src-tauri/gen/
+dist/
+*.log
+.DS_Store
+Thumbs.db

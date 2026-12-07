@@ -1,0 +1,50 @@
+name: Build Windows Installer (Tauri 2)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Sync upstream LuluPet web assets (if web/ is missing)
+        if: ${{ !hashFiles('web/index.html') }}
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/richardzhuang0412/LuluPet.git upstream
+          node .\scripts\sync-upstream.mjs
+
+      - name: Build Tauri 2 Windows NSIS installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "LuluPet Windows ${{ github.ref_name }}"
+          releaseBody: "Windows 11 原生透明桌宠安装包（下载 `*-setup.exe` 双击安装，首次填配对码选座位即可）。"
+          releaseDraft: false
+          prerelease: false
