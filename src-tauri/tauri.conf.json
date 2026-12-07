@@ -44,14 +44,5 @@
         "installMode": "currentUser"
       }
     }
-  },
-  "plugins": {
-    "updater": {
-      "active": false,
-      "endpoints": [
-        "https://github.com/Patrickpoix/lulu-pet-windows/releases/latest/download/latest.json"
-      ],
-      "dialog": true
-    }
   }
 }
