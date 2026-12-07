@@ -31,7 +31,8 @@
     "active": true,
     "targets": ["nsis"],
     "icon": [
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico"
     ],
     "windows": {
       "webviewInstallMode": {
@@ -46,7 +47,7 @@
   },
   "plugins": {
     "updater": {
-      "active": true,
+      "active": false,
       "endpoints": [
         "https://github.com/Patrickpoix/lulu-pet-windows/releases/latest/download/latest.json"
       ],

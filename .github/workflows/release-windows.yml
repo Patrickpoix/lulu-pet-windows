@@ -35,13 +35,12 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/richardzhuang0412/LuluPet.git upstream
           node .\scripts\sync-upstream.mjs
+          npx --yes @tauri-apps/cli@2 icon .\src-tauri\icons\icon.png
 
       - name: Build Tauri 2 Windows NSIS installer
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "LuluPet Windows ${{ github.ref_name }}"
