@@ -128,6 +128,9 @@ if (isTauri) {
     ".bubble",
     ".world-tools",
     ".toast",
+    "#world-host .lw-sprite",
+    "#world-host .lw-bubble",
+    "#world-host .lw-think",
     "#world-host canvas",
     "#world-host img",
   ].join(",");

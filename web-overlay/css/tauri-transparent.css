@@ -22,11 +22,17 @@ html.tauri-pet #main-view {
 }
 
 html.tauri-pet #world-frame,
-html.tauri-pet #world-host {
+html.tauri-pet #world-host,
+html.tauri-pet .lw-world {
   background: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
   border: none !important;
+}
+
+html.tauri-pet .lw-sky,
+html.tauri-pet .lw-ground {
+  display: none !important;
 }
 
 /* Keep setup / panel / sheets crisp and readable with subtle macOS-inspired frosted card */
